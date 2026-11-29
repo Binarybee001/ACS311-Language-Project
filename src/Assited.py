@@ -1,0 +1,1 @@
+"""In this Project we were assited by AI tools such as Chatgpt and Claude in the code and most especially in creating the interpreter, parser and lexer. We were also assited in refining our project documentation although 90% of the documetation was done by us."""

@@ -1,5 +1,6 @@
 import random
 import re
+from datetime import datetime
 
 
 # ---------------------------------------------------------------------------
@@ -45,7 +46,7 @@ def validate_pin(pin):
 
 
 # ---------------------------------------------------------------------------
-# Account 
+# Account
 # ---------------------------------------------------------------------------
 
 class Account:
@@ -57,30 +58,57 @@ class Account:
         self.national_id = national_id
         self.pin = pin
         self.balance = balance
+        self.transactions = []
 
     def check_pin(self, pin):
-        """Returns True if the pin matches."""
         return self.pin == pin
 
     def deposit(self, amount):
-        """Rejects amounts <= 0, otherwise adds to balance."""
         if amount <= 0:
             return False
         self.balance += amount
+        self.record_transaction("DEPOSIT", amount)
         return True
 
     def withdraw(self, amount):
-        """Rejects amounts <= 0 or > balance, otherwise subtracts."""
         if amount <= 0 or amount > self.balance:
             return False
         self.balance -= amount
+        self.record_transaction("WITHDRAWAL", amount)
         return True
+
+    def transfer(self, bank_name, recipient_name, recipient_account, amount):
+        """Record an outgoing transfer to an external account.
+
+        This is a classroom simulation: recipient details are entered by the
+        user and are not checked against a real bank or account database.
+        """
+        if amount <= 0 or amount > self.balance:
+            return False
+        self.balance -= amount
+        transaction = self.record_transaction(
+            "TRANSFER", amount, bank_name, recipient_name, recipient_account
+        )
+        return transaction
+
+    def record_transaction(self, transaction_type, amount, bank_name="", recipient_name="", recipient_account=""):
+        transaction = {
+            "reference": "GB" + str(random.randint(100000, 999999)),
+            "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "type": transaction_type,
+            "amount": amount,
+            "bank_name": bank_name,
+            "recipient_name": recipient_name,
+            "recipient_account": recipient_account,
+            "balance": self.balance
+        }
+        self.transactions.append(transaction)
+        return transaction
 
     def get_balance(self):
         return self.balance
 
     def change_pin(self, old_pin, new_pin):
-        """Verify old pin first, then validate and set new_pin."""
         if not self.check_pin(old_pin):
             return False
         if validate_pin(new_pin) is not None:
@@ -90,22 +118,20 @@ class Account:
 
 
 # ---------------------------------------------------------------------------
-# Bank (stores accounts and handles registration)
+# Bank (stores registered Gritt Bank accounts)
 # ---------------------------------------------------------------------------
 
 class Bank:
     def __init__(self):
-        self.accounts = {}  # account_number -> Account
+        self.accounts = {}
 
     def generate_account_number(self):
-        """Generate a unique 10-digit account number."""
         while True:
             number = "".join(random.choices("0123456789", k=10))
             if number not in self.accounts:
                 return number
 
     def find_duplicate(self, email, phone, national_id):
-        """Return a message describing the first duplicate found, or None."""
         email = email.strip().lower()
         phone = normalize_phone(phone)
         national_id = national_id.strip().upper()
@@ -119,10 +145,6 @@ class Bank:
         return None
 
     def register(self, full_name, email, phone, national_id, pin):
-        """
-        Validate the details and create an account.
-        Returns (account, errors). On failure account is None.
-        """
         errors = [
             e for e in (
                 validate_full_name(full_name),
@@ -166,15 +188,17 @@ def show_start_menu():
 
 
 def show_menu():
-    print("\n1. Check Balance")
+    print("\n--- GRITT BANK DASHBOARD ---")
+    print("1. Check Balance")
     print("2. Deposit")
     print("3. Withdraw")
-    print("4. Change PIN")
-    print("5. Logout")
+    print("4. Transfer Money")
+    print("5. Print Receipt")
+    print("6. Change PIN")
+    print("7. Logout")
 
 
 def ask_valid(prompt, validator):
-    """Keep asking until the validator accepts the input."""
     while True:
         value = input(prompt)
         error = validator(value)
@@ -205,7 +229,6 @@ def register_user(bank):
 
 
 def login(bank):
-    """Return the logged-in Account, or None after 3 failed attempts."""
     for attempt in range(3):
         number = input("Account number: ").strip()
         pin = input("Enter your PIN: ")
@@ -218,12 +241,36 @@ def login(bank):
 
 
 def get_amount(prompt):
-    """Ask for a number; return None if the input isn't valid."""
     try:
         return float(input(prompt))
     except ValueError:
         print("Please enter a valid number.")
         return None
+
+
+def print_receipt(account, transaction):
+    print("\n" + "=" * 48)
+    print("                 GRITT BANK")
+    print("             TRANSACTION RECEIPT")
+    print("=" * 48)
+    print(f"Reference Number : {transaction['reference']}")
+    print(f"Date and Time    : {transaction['date']}")
+    print(f"Account Holder   : {account.full_name}")
+    print(f"Your Account     : {account.account_number}")
+    print(f"Transaction Type : {transaction['type']}")
+    if transaction["type"] == "TRANSFER":
+        print(f"Recipient Name   : {transaction['recipient_name']}")
+        print(f"Recipient Bank   : {transaction['bank_name']}")
+        print(f"Recipient Account: {transaction['recipient_account']}")
+        print(f"Amount Sent      : ${transaction['amount']:.2f}")
+    elif transaction["type"] == "DEPOSIT":
+        print(f"Amount Deposited : ${transaction['amount']:.2f}")
+    else:
+        print(f"Amount Withdrawn : ${transaction['amount']:.2f}")
+    print("-" * 48)
+    print(f"Remaining Balance: ${transaction['balance']:.2f}")
+    print("=" * 48)
+    print("Thank you for banking with Gritt Bank.")
 
 
 def account_session(account):
@@ -233,30 +280,64 @@ def account_session(account):
 
         if choice == "1":
             print(f"Your balance is ${account.get_balance():.2f}")
+
         elif choice == "2":
-            amount = get_amount("Amount to deposit: ")
+            amount = get_amount("Amount to deposit: $")
             if amount is not None:
                 if account.deposit(amount):
                     print(f"Deposited ${amount:.2f}.")
+                    print_receipt(account, account.transactions[-1])
                 else:
-                    print("Invalid deposit amount.")
+                    print("Invalid deposit amount. Enter an amount greater than zero.")
+
         elif choice == "3":
-            amount = get_amount("Amount to withdraw: ")
+            amount = get_amount("Amount to withdraw: $")
             if amount is not None:
                 if account.withdraw(amount):
                     print(f"Withdrew ${amount:.2f}.")
+                    print_receipt(account, account.transactions[-1])
                 else:
                     print("Invalid amount or insufficient funds.")
+
         elif choice == "4":
+            print("\n--- TRANSFER MONEY ---")
+            bank_name = input("Recipient bank name: ").strip()
+            recipient_name = input("Recipient account holder name: ").strip()
+            recipient_account = input("Recipient account number: ").strip()
+            if not bank_name or not recipient_name or not recipient_account:
+                print("Please enter the recipient bank, account holder and account number.")
+                continue
+            amount = get_amount("Amount to transfer: $")
+            if amount is not None:
+                transaction = account.transfer(
+                    bank_name, recipient_name, recipient_account, amount
+                )
+                if transaction:
+                    print("Transfer completed successfully.")
+                    print_receipt(account, transaction)
+                elif amount <= 0:
+                    print("Transfer amount must be greater than zero.")
+                else:
+                    print("Transfer failed. Insufficient funds.")
+
+        elif choice == "5":
+            if account.transactions:
+                print_receipt(account, account.transactions[-1])
+            else:
+                print("No transactions have been made yet, so there is no receipt to print.")
+
+        elif choice == "6":
             old_pin = input("Enter current PIN: ")
             new_pin = input("Enter new 4-digit PIN: ")
             if account.change_pin(old_pin, new_pin):
                 print("PIN changed successfully.")
             else:
                 print("PIN change failed. Check your current PIN and make sure the new one is 4 digits.")
-        elif choice == "5":
+
+        elif choice == "7":
             print("Logged out.")
             break
+
         else:
             print("Invalid option.")
 
