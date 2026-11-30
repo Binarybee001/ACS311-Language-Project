@@ -1,3 +1,5 @@
+"""This is Joseph Thiga Samuel work"""
+
 """valid.py - runs the bank project with VALID input; every step succeeds.
 Place this file next to your bank code (saved as GrittBank.py)."""
 import os
