@@ -1,4 +1,4 @@
-"""This is Joseph Thiga Samuel Work"""
+"""This is Samuel Thiga commit"""
 
 """invalid.py - runs the bank project with INVALID input; every step is rejected.
 Place this file next to your bank code (saved as GrittBank.py)."""
